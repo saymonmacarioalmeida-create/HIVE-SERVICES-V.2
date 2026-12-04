@@ -1,0 +1,1572 @@
+if getgenv().HiveServicesWindow then
+    pcall(function()
+        getgenv().HiveServicesWindow:Destroy()
+    end)
+end
+
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+
+local Window = Fluent:CreateWindow({
+    Title = "HIVE SERVICES V.2",
+    SubTitle = "versão 2.0",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(580, 460),
+    Acrylic = false,
+    Theme = "Light",
+    MinimizeKey = Enum.KeyCode.N
+})
+
+getgenv().HiveServicesWindow = Window
+
+local Tabs = {
+    Combat   = Window:AddTab({ Title = "Combate",   Icon = "target" }),
+    Visual   = Window:AddTab({ Title = "Visual",   Icon = "layers" }),
+    Player   = Window:AddTab({ Title = "Jogador",   Icon = "users" }),
+    World    = Window:AddTab({ Title = "Mundo",    Icon = "map" }),
+    Vehicle  = Window:AddTab({ Title = "Veículos",  Icon = "truck" }),
+    Shop     = Window:AddTab({ Title = "Loja",     Icon = "tag" }),
+    AutoFarm = Window:AddTab({ Title = "AutoFarm", Icon = "zap" }),
+}
+
+Window:SelectTab(1)
+
+Fluent:Notify({
+    Title = "HIVE SERVICES V.2",
+    Content = "carregado com sucesso",
+    Duration = 5
+})
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local HighlightBoxes = {}
+local TextObjects = {}
+local DistanceObjects = {}
+local HealthBars = {}
+local SkeletonLines = {}
+local DotObjects = {}
+local ToolObjects = {}
+
+local HighlightEnabled = false
+local ESP_Enabled = false
+local DistanceEnabled = false
+local HealthEnabled = false
+local SkeletonEnabled = false
+local DotEnabled = false
+local ToolEnabled = false
+
+local Bones = {
+    {"Head", "Torso"},
+    {"Torso", "Left Arm"},
+    {"Torso", "Right Arm"},
+    {"Torso", "Left Leg"},
+    {"Torso", "Right Leg"},
+    {"Left Arm", "Right Arm"}
+}
+
+local function CreateHighlight(player)
+    if HighlightBoxes[player] then return end
+    
+    local hl = Instance.new("Highlight")
+    hl.Name = "HiveHighlight"
+    hl.Adornee = player.Character
+    hl.FillColor = Color3.fromRGB(255, 0, 0)
+    hl.FillTransparency = 0.55
+    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+    hl.OutlineTransparency = 0.2
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = game.CoreGui
+    
+    HighlightBoxes[player] = hl
+end
+
+local function CreateNameESP(player)
+    if TextObjects[player] then return end
+    local Text = Drawing.new("Text")
+    Text.Visible = false
+    Text.Center = true
+    Text.Outline = true
+    Text.Size = 16
+    Text.Color = Color3.fromRGB(255, 255, 255)
+    
+    TextObjects[player] = Text
+end
+
+local function CreateDistanceESP(player)
+    if DistanceObjects[player] then return end
+    local Text = Drawing.new("Text")
+    Text.Visible = false
+    Text.Center = true
+    Text.Outline = true
+    Text.Size = 14
+    Text.Color = Color3.fromRGB(255, 255, 255)
+    
+    DistanceObjects[player] = Text
+end
+
+local function CreateHealthBar(player)
+    if HealthBars[player] then return end
+    local Back = Drawing.new("Square")
+    Back.Visible = false
+    Back.Color = Color3.fromRGB(0, 0, 0)
+    Back.Filled = true
+    Back.Transparency = 0.5
+    
+    local Bar = Drawing.new("Square")
+    Bar.Visible = false
+    Bar.Filled = true
+    
+    HealthBars[player] = {Back = Back, Bar = Bar}
+end
+
+local function CreateSkeleton(player)
+    if SkeletonLines[player] then return end
+    local Lines = {}
+    for i = 1, #Bones do
+        local Line = Drawing.new("Line")
+        Line.Visible = false
+        Line.Color = Color3.fromRGB(255, 255, 255)
+        Line.Thickness = 1.5
+        Lines[i] = Line
+    end
+    SkeletonLines[player] = Lines
+end
+
+local function CreateHeadDot(player)
+    if DotObjects[player] then return end
+    local Dot = Drawing.new("Circle")
+    Dot.Visible = false
+    Dot.Radius = 5
+    Dot.Thickness = 1.5
+    Dot.Filled = false
+    Dot.Color = Color3.fromRGB(255, 255, 255)
+    DotObjects[player] = Dot
+end
+
+local function CreateToolESP(player)
+    if ToolObjects[player] then return end
+    local Text = Drawing.new("Text")
+    Text.Visible = false
+    Text.Center = true
+    Text.Outline = true
+    Text.Size = 13
+    Text.Color = Color3.fromRGB(200, 200, 200)
+    ToolObjects[player] = Text
+end
+
+RunService.RenderStepped:Connect(function()
+    local maxDist = Fluent.Options.MaxDistance and Fluent.Options.MaxDistance.Value or 1000
+    local myHrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+    for player, hl in pairs(HighlightBoxes) do
+        if HighlightEnabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and myHrp then
+            local hrp = player.Character.HumanoidRootPart
+            local distance = (myHrp.Position - hrp.Position).Magnitude
+            
+            if distance <= maxDist then
+                hl.Enabled = true
+            else
+                hl.Enabled = false
+            end
+        else
+            hl.Enabled = false
+        end
+    end
+
+    for player, text in pairs(TextObjects) do
+        if ESP_Enabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and myHrp then
+            local hrp = player.Character.HumanoidRootPart
+            local distance = (myHrp.Position - hrp.Position).Magnitude
+            local vector, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+            
+            if onScreen and distance <= maxDist then
+                text.Position = Vector2.new(vector.X, vector.Y - 50)
+                text.Text = player.Name
+                text.Visible = true
+            else
+                text.Visible = false
+            end
+        else
+            text.Visible = false
+        end
+    end
+
+    for player, text in pairs(DistanceObjects) do
+        if DistanceEnabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and myHrp then
+            local hrp = player.Character.HumanoidRootPart
+            local distance = (myHrp.Position - hrp.Position).Magnitude
+            local vector, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+            
+            if onScreen and distance <= maxDist then
+                text.Position = Vector2.new(vector.X, vector.Y - 30)
+                text.Text = math.floor(distance) .. " studs"
+                text.Visible = true
+            else
+                text.Visible = false
+            end
+        else
+            text.Visible = false
+        end
+    end
+
+    for player, objs in pairs(HealthBars) do
+        if HealthEnabled and player.Character and player.Character:FindFirstChild("Humanoid") and player.Character:FindFirstChild("Head") and myHrp then
+            local head = player.Character.Head
+            local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+            local humanoid = player.Character.Humanoid
+            local distance = hrp and (myHrp.Position - hrp.Position).Magnitude or 0
+            local vector, onScreen = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.8, 0))
+            
+            if onScreen and distance <= maxDist then
+                local healthPercent = math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1)
+                local barColor = Color3.fromHSV(healthPercent * 0.3, 1, 1)
+                local barWidth = 36
+                local barHeight = 4
+                local x = vector.X - (barWidth / 2)
+                local y = vector.Y - 10 
+                
+                objs.Back.Size = Vector2.new(barWidth + 2, barHeight + 2)
+                objs.Back.Position = Vector2.new(x - 1, y - 1)
+                objs.Back.Visible = true
+                
+                objs.Bar.Color = barColor
+                objs.Bar.Size = Vector2.new(barWidth * healthPercent, barHeight)
+                objs.Bar.Position = Vector2.new(x, y)
+                objs.Bar.Visible = true
+            else
+                objs.Back.Visible = false
+                objs.Bar.Visible = false
+            end
+        else
+            objs.Back.Visible = false
+            objs.Bar.Visible = false
+        end
+    end
+
+    for player, lines in pairs(SkeletonLines) do
+        if SkeletonEnabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and myHrp then
+            local char = player.Character
+            local distance = (myHrp.Position - char.HumanoidRootPart.Position).Magnitude
+            
+            if distance <= maxDist then
+                for i, bonePair in pairs(Bones) do
+                    local partA = char:FindFirstChild(bonePair[1])
+                    local partB = char:FindFirstChild(bonePair[2])
+                    if partA and partB then
+                        local posA, onScreenA = Camera:WorldToViewportPoint(partA.Position)
+                        local posB, onScreenB = Camera:WorldToViewportPoint(partB.Position)
+                        if onScreenA or onScreenB then
+                            lines[i].From = Vector2.new(posA.X, posA.Y)
+                            lines[i].To = Vector2.new(posB.X, posB.Y)
+                            lines[i].Visible = true
+                        else
+                            lines[i].Visible = false
+                        end
+                    else
+                        lines[i].Visible = false
+                    end
+                end
+            else
+                for _, line in pairs(lines) do line.Visible = false end
+            end
+        else
+            for _, line in pairs(lines) do line.Visible = false end
+        end
+    end
+
+    for player, dot in pairs(DotObjects) do
+        if DotEnabled and player.Character and player.Character:FindFirstChild("Head") and player.Character:FindFirstChild("HumanoidRootPart") and myHrp then
+            local head = player.Character.Head
+            local distance = (myHrp.Position - player.Character.HumanoidRootPart.Position).Magnitude
+            local vector, onScreen = Camera:WorldToViewportPoint(head.Position)
+            
+            if onScreen and distance <= maxDist then
+                dot.Position = Vector2.new(vector.X, vector.Y)
+                dot.Visible = true
+            else
+                dot.Visible = false
+            end
+        else
+            dot.Visible = false
+        end
+    end
+
+    for player, text in pairs(ToolObjects) do
+        if ToolEnabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and myHrp then
+            local hrp = player.Character.HumanoidRootPart
+            local distance = (myHrp.Position - hrp.Position).Magnitude
+            local equippedTool = player.Character:FindFirstChildOfClass("Tool")
+            local vector, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+            
+            if onScreen and equippedTool and distance <= maxDist then
+                text.Position = Vector2.new(vector.X, vector.Y - 20)
+                text.Text = "[" .. equippedTool.Name .. "]"
+                text.Visible = true
+            else
+                text.Visible = false
+            end
+        else
+            text.Visible = false
+        end
+    end
+end)
+
+Tabs.Visual:AddToggle("ESPHighlight", { Title = "Destacar jogadores", Default = false }):OnChanged(function()
+    HighlightEnabled = Fluent.Options.ESPHighlight.Value
+    if HighlightEnabled then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateHighlight(player) end
+        end
+    else
+        for _, hl in pairs(HighlightBoxes) do hl:Destroy() end
+        HighlightBoxes = {}
+    end
+end)
+
+Tabs.Visual:AddToggle("NameESP", { Title = "Mostrar nome", Default = false }):OnChanged(function()
+    ESP_Enabled = Fluent.Options.NameESP.Value
+    if ESP_Enabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateNameESP(player) end
+        end
+    else
+        for _, text in pairs(TextObjects) do text.Visible = false end
+    end
+end)
+
+Tabs.Visual:AddToggle("DistanceESP", { Title = "Mostrar distância", Default = false }):OnChanged(function()
+    DistanceEnabled = Fluent.Options.DistanceESP.Value
+    if DistanceEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateDistanceESP(player) end
+        end
+    else
+        for _, text in pairs(DistanceObjects) do text:Remove() end
+        DistanceObjects = {}
+    end
+end)
+
+Tabs.Visual:AddToggle("HealthBar", { Title = "Barra de vida", Default = false }):OnChanged(function()
+    HealthEnabled = Fluent.Options.HealthBar.Value
+    if HealthEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateHealthBar(player) end
+        end
+    else
+        for _, objs in pairs(HealthBars) do
+            objs.Back:Remove()
+            objs.Bar:Remove()
+        end
+        HealthBars = {}
+    end
+end)
+
+Tabs.Visual:AddToggle("SkeletonESP", { Title = "Mostrar esqueleto", Default = false }):OnChanged(function()
+    SkeletonEnabled = Fluent.Options.SkeletonESP.Value
+    if SkeletonEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateSkeleton(player) end
+        end
+    else
+        for _, lines in pairs(SkeletonLines) do
+            for _, line in pairs(lines) do line:Remove() end
+        end
+        SkeletonLines = {}
+    end
+end)
+
+Tabs.Visual:AddToggle("HeadDot", { Title = "Ponto na cabeça", Default = false }):OnChanged(function()
+    DotEnabled = Fluent.Options.HeadDot.Value
+    if DotEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateHeadDot(player) end
+        end
+    else
+        for _, dot in pairs(DotObjects) do dot:Remove() end
+        DotObjects = {}
+    end
+end)
+
+Tabs.Visual:AddToggle("ToolESP", { Title = "Mostrar arma equipada", Default = false }):OnChanged(function()
+    ToolEnabled = Fluent.Options.ToolESP.Value
+    if ToolEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then CreateToolESP(player) end
+        end
+    else
+        for _, text in pairs(ToolObjects) do text:Remove() end
+        ToolObjects = {}
+    end
+end)
+
+Tabs.Visual:AddSlider("MaxDistance", {
+    Title = "Distância",
+    Description = "Distância máxima do esp",
+    Default = 1000,
+    Min = 50,
+    Max = 5000,
+    Rounding = 0
+})
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(1)
+        if Fluent.Options.ESPHighlight and Fluent.Options.ESPHighlight.Value then CreateHighlight(player) end
+        if Fluent.Options.NameESP and Fluent.Options.NameESP.Value then CreateNameESP(player) end
+        if Fluent.Options.DistanceESP and Fluent.Options.DistanceESP.Value then CreateDistanceESP(player) end
+        if Fluent.Options.HealthBar and Fluent.Options.HealthBar.Value then CreateHealthBar(player) end
+        if Fluent.Options.SkeletonESP and Fluent.Options.SkeletonESP.Value then CreateSkeleton(player) end
+        if Fluent.Options.HeadDot and Fluent.Options.HeadDot.Value then CreateHeadDot(player) end
+        if Fluent.Options.ToolESP and Fluent.Options.ToolESP.Value then CreateToolESP(player) end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if HighlightBoxes[player] then 
+        pcall(function() HighlightBoxes[player]:Destroy() end)
+        HighlightBoxes[player] = nil 
+    end
+    if TextObjects[player] then 
+        pcall(function() TextObjects[player]:Remove() end)
+        TextObjects[player] = nil 
+    end
+    if DistanceObjects[player] then 
+        pcall(function() DistanceObjects[player]:Remove() end)
+        DistanceObjects[player] = nil 
+    end
+    if HealthBars[player] then 
+        pcall(function()
+            if HealthBars[player].Back then HealthBars[player].Back:Remove() end
+            if HealthBars[player].Bar then HealthBars[player].Bar:Remove() end
+        end)
+        HealthBars[player] = nil 
+    end
+    if SkeletonLines[player] then 
+        pcall(function()
+            for _, line in pairs(SkeletonLines[player]) do 
+                if line then line:Remove() end
+            end
+        end)
+        SkeletonLines[player] = nil 
+    end
+    if DotObjects[player] then 
+        pcall(function() DotObjects[player]:Remove() end)
+        DotObjects[player] = nil 
+    end
+    if ToolObjects[player] then 
+        pcall(function() ToolObjects[player]:Remove() end)
+        ToolObjects[player] = nil 
+    end
+end)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local CombatSettings = {
+    Aimbot = false,
+    ShowFOV = false,
+    ShowTracer = false,
+    WallCheck = false,
+    DeadCheck = true,
+    FOV = 150,
+    Smoothing = 0.1,
+    Part = "Head",
+    Color = Color3.fromRGB(255, 0, 0)
+}
+
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Visible = false; FOVCircle.Thickness = 1.5; FOVCircle.Filled = false
+
+local FOVTracer = Drawing.new("Line")
+FOVTracer.Visible = false; FOVTracer.Thickness = 1.5
+
+local function GetClosestPlayer()
+    local MousePos = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    local Closest = nil
+    local MaxDist = CombatSettings.FOV
+
+    for _, v in pairs(Players:GetPlayers()) do
+        if v ~= LocalPlayer and v.Character and v.Character:FindFirstChild(CombatSettings.Part) then
+            local Part = v.Character[CombatSettings.Part]
+            local Pos, OnScreen = Camera:WorldToViewportPoint(Part.Position)
+            local Dist = (Vector2.new(Pos.X, Pos.Y) - MousePos).Magnitude
+            if OnScreen and Dist < MaxDist then
+                Closest = v
+                MaxDist = Dist
+            end
+        end
+    end
+    return Closest
+end
+
+local function IsTargetVisible(TargetPart)
+    if not CombatSettings.WallCheck then
+        return true
+    end
+    
+    local Character = LocalPlayer.Character
+    if not Character then return false end
+    
+    local ObscuringParts = Camera:GetPartsObscuringTarget({TargetPart.Position}, {Character, TargetPart.Parent, Camera})
+    
+    for _, part in pairs(ObscuringParts) do
+        if part.CanCollide and part.Transparency < 0.7 then
+            return false
+        end
+    end
+    
+    return true
+end
+
+RunService.RenderStepped:Connect(function()
+    local success, err = pcall(function()
+        FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+        FOVCircle.Radius = CombatSettings.FOV
+        FOVCircle.Color = CombatSettings.Color
+        FOVCircle.Visible = CombatSettings.ShowFOV
+
+        local Target = GetClosestPlayer()
+
+        if CombatSettings.ShowTracer and Target and Target.Character:FindFirstChild(CombatSettings.Part) then
+            local Pos, OnScreen = Camera:WorldToViewportPoint(Target.Character[CombatSettings.Part].Position)
+            if OnScreen then
+                FOVTracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+                FOVTracer.To = Vector2.new(Pos.X, Pos.Y)
+                FOVTracer.Color = CombatSettings.Color
+                FOVTracer.Visible = true
+            else
+                FOVTracer.Visible = false
+            end
+        else
+            FOVTracer.Visible = false
+        end
+
+        if CombatSettings.Aimbot and Target then
+            local Character = Target.Character
+            local TargetPart = Character:FindFirstChild(CombatSettings.Part)
+            
+            if TargetPart then
+                if CombatSettings.DeadCheck then
+                    local Hum = Character:FindFirstChild("Humanoid")
+                    if Hum and Hum.Health <= 0 then return end
+                end
+
+                if not IsTargetVisible(TargetPart) then
+                    return
+                end
+
+                if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+                    local LookAt = CFrame.lookAt(Camera.CFrame.Position, TargetPart.Position)
+                    Camera.CFrame = Camera.CFrame:Lerp(LookAt, CombatSettings.Smoothing)
+                end
+            end
+        end
+    end)
+end)
+
+Tabs.Combat:AddToggle("AimbotToggle", { Title = "Ativar mira automática", Default = false }):OnChanged(function(v) CombatSettings.Aimbot = v end)
+Tabs.Combat:AddToggle("FOVToggle", { Title = "Mostrar círculo do campo de visão", Default = false }):OnChanged(function(v) CombatSettings.ShowFOV = v end)
+Tabs.Combat:AddToggle("TracerToggle", { Title = "Mostrar linha até o alvo", Default = false }):OnChanged(function(v) CombatSettings.ShowTracer = v end)
+Tabs.Combat:AddToggle("WallCheck", { Title = "Checar parede", Default = false }):OnChanged(function(v) CombatSettings.WallCheck = v end)
+Tabs.Combat:AddToggle("DeadCheck", { Title = "Ignorar mortos", Default = true }):OnChanged(function(v) CombatSettings.DeadCheck = v end)
+
+Tabs.Combat:AddSlider("FOVSlider", { Title = "Raio do campo de visão", Default = 150, Min = 50, Max = 800, Rounding = 0 }):OnChanged(function(v) CombatSettings.FOV = v end)
+Tabs.Combat:AddSlider("SmoothSlider", { Title = "Suavidade", Default = 0.1, Min = 0.05, Max = 1, Rounding = 2 }):OnChanged(function(v) CombatSettings.Smoothing = v end)
+Tabs.Combat:AddDropdown("AimPart", { Title = "Parte do alvo", Values = {"Head", "HumanoidRootPart"}, Default = 1 }):OnChanged(function(v) CombatSettings.Part = v end)
+Tabs.Combat:AddColorpicker("FOVColor", { Title = "Cor do círculo", Default = Color3.fromRGB(255, 0, 0) }):OnChanged(function(v) CombatSettings.Color = v end)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local CombatSettings = {
+    AimLock = false, 
+    ShowFOV = false,
+    ShowTracer = false,
+    WallCheck = false,
+    DeadCheck = true,
+    FOV = 150,
+    Smoothing = 0.1,
+    Part = "Head",
+    Color = Color3.fromRGB(255, 0, 0)
+}
+
+local AimGui = nil 
+local ToggleBtn = nil
+
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Visible = false; FOVCircle.Thickness = 1.5; FOVCircle.Filled = false
+
+local FOVTracer = Drawing.new("Line")
+FOVTracer.Visible = false; FOVTracer.Thickness = 1.5
+
+local function IsTargetVisible(TargetPart)
+    if not CombatSettings.WallCheck then return true end
+    local Character = LocalPlayer.Character
+    if not Character then return false end
+    
+    local ObscuringParts = Camera:GetPartsObscuringTarget({TargetPart.Position}, {Character, TargetPart.Parent, Camera})
+    
+    for _, part in pairs(ObscuringParts) do
+        if part.CanCollide and part.Transparency < 0.7 then
+            return false
+        end
+    end
+    
+    return true
+end
+
+local function GetClosestPlayer()
+    local MousePos = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    local Closest, MaxDist = nil, CombatSettings.FOV
+
+    for _, v in pairs(Players:GetPlayers()) do
+        if v ~= LocalPlayer and v.Character and v.Character:FindFirstChild(CombatSettings.Part) then
+            local Part = v.Character[CombatSettings.Part]
+            local Pos, OnScreen = Camera:WorldToViewportPoint(Part.Position)
+            local Dist = (Vector2.new(Pos.X, Pos.Y) - MousePos).Magnitude
+            if OnScreen and Dist < MaxDist then
+                Closest = v
+                MaxDist = Dist
+            end
+        end
+    end
+    return Closest
+end
+
+RunService.RenderStepped:Connect(function()
+    pcall(function()
+        FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+        FOVCircle.Radius = CombatSettings.FOV
+        FOVCircle.Color = CombatSettings.Color
+        FOVCircle.Visible = CombatSettings.ShowFOV
+
+        local Target = GetClosestPlayer()
+
+        if CombatSettings.ShowTracer and Target and Target.Character:FindFirstChild(CombatSettings.Part) then
+            local Pos, OnScreen = Camera:WorldToViewportPoint(Target.Character[CombatSettings.Part].Position)
+            if OnScreen then
+                FOVTracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+                FOVTracer.To = Vector2.new(Pos.X, Pos.Y)
+                FOVTracer.Color = CombatSettings.Color
+                FOVTracer.Visible = true
+            else
+                FOVTracer.Visible = false
+            end
+        else
+            FOVTracer.Visible = false
+        end
+
+        if CombatSettings.AimLock and Target then
+            local Character = Target.Character
+            local TargetPart = Character:FindFirstChild(CombatSettings.Part)
+            
+            if TargetPart and IsTargetVisible(TargetPart) then
+                if CombatSettings.DeadCheck then
+                    local Hum = Character:FindFirstChild("Humanoid")
+                    if Hum and Hum.Health <= 0 then return end
+                end
+
+                local LookAt = CFrame.lookAt(Camera.CFrame.Position, TargetPart.Position)
+                Camera.CFrame = Camera.CFrame:Lerp(LookAt, CombatSettings.Smoothing)
+            end
+        end
+    end)
+end)
+
+Tabs.Combat:AddParagraph({ Title = "Mira automática", Content = "Ative o botão para controle na tela" })
+
+Tabs.Combat:AddToggle("AimLockToggle", {
+    Title = "Mostrar botão da mira automática",
+    Default = false
+}):OnChanged(function(Value)
+    if Value then
+        if not AimGui then
+            AimGui = Instance.new("ScreenGui", game.CoreGui)
+            ToggleBtn = Instance.new("TextButton", AimGui)
+            
+            ToggleBtn.Size = UDim2.new(0, 100, 0, 40)
+            ToggleBtn.Position = UDim2.new(0.85, 0, 0.4, 0)
+            ToggleBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+            ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            ToggleBtn.Text = "Aim: OFF"
+            ToggleBtn.Font = Enum.Font.SourceSansBold
+            ToggleBtn.TextSize = 16
+            ToggleBtn.Draggable = true
+            
+            ToggleBtn.MouseButton1Click:Connect(function()
+                CombatSettings.AimLock = not CombatSettings.AimLock
+                if CombatSettings.AimLock then
+                    ToggleBtn.Text = "Aim: ON"
+                    ToggleBtn.BackgroundColor3 = Color3.fromRGB(40, 180, 40)
+                else
+                    ToggleBtn.Text = "Aim: OFF"
+                    ToggleBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+                end
+            end)
+        else
+            AimGui.Enabled = true
+        end
+    else
+        if AimGui then
+            AimGui.Enabled = false
+            CombatSettings.AimLock = false
+            if ToggleBtn then
+                ToggleBtn.Text = "Aim: OFF"
+                ToggleBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+            end
+        end
+    end
+end)
+
+Tabs.Combat:AddToggle("FOVToggle", { Title = "Mostrar círculo do campo de visão", Default = false }):OnChanged(function(v) CombatSettings.ShowFOV = v end)
+Tabs.Combat:AddToggle("TracerToggle", { Title = "Mostrar linha até o alvo", Default = false }):OnChanged(function(v) CombatSettings.ShowTracer = v end)
+
+Tabs.Combat:AddParagraph({ Title = "Ajustes", Content = "Ajustes finos" })
+Tabs.Combat:AddToggle("WallCheck", { Title = "Checar parede", Default = false }):OnChanged(function(v) CombatSettings.WallCheck = v end)
+Tabs.Combat:AddToggle("DeadCheck", { Title = "Ignorar mortos", Default = true }):OnChanged(function(v) CombatSettings.DeadCheck = v end)
+
+Tabs.Combat:AddSlider("FOVSlider", { Title = "Raio do campo de visão", Default = 150, Min = 50, Max = 800, Rounding = 0 }):OnChanged(function(v) CombatSettings.FOV = v end)
+Tabs.Combat:AddSlider("SmoothSlider", { Title = "Suavidade", Default = 0.1, Min = 0.05, Max = 1, Rounding = 2 }):OnChanged(function(v) CombatSettings.Smoothing = v end)
+Tabs.Combat:AddDropdown("AimPart", { Title = "Parte do alvo", Values = {"Head", "HumanoidRootPart"}, Default = 1 }):OnChanged(function(v) CombatSettings.Part = v end)
+Tabs.Combat:AddColorpicker("FOVColor", { Title = "Cor do círculo", Default = Color3.fromRGB(255, 0, 0) }):OnChanged(function(v) CombatSettings.Color = v end)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local mouse = LocalPlayer:GetMouse()
+
+local TriggerSettings = {
+    Enabled = false
+}
+
+RunService.RenderStepped:Connect(function()
+    if not TriggerSettings.Enabled then return end
+    
+    local success, err = pcall(function()
+        local Target = mouse.Target
+        if not Target then return end
+        
+        local Character = Target.Parent
+        if Character == LocalPlayer.Character then return end
+        
+        local Humanoid = Character:FindFirstChild("Humanoid")
+        if not Humanoid or Humanoid.Health <= 0 then return end
+        
+        local Player = Players:GetPlayerFromCharacter(Character)
+        if not Player then return end
+        
+        if Character:FindFirstChild("Head") then
+            mouse1press()
+            task.wait(0.03)
+            mouse1release()
+        end
+    end)
+    
+    if err then
+    end
+end)
+
+Tabs.Combat:AddParagraph({
+    Title = "Tiro automático",
+    Content = "Clica sozinho ao mirar em inimigos"
+})
+
+Tabs.Combat:AddToggle("TriggerToggle", { Title = "Ativar tiro automático", Default = false }):OnChanged(function(v) TriggerSettings.Enabled = v end)
+
+Tabs.Player:AddSection("Jogador")
+
+local SpeedStep = 0.5 
+
+Tabs.Player:AddSlider("SpeedPower", { 
+    Title = "Velocidade", 
+    Default = 0.1, 
+    Min = 0.1, 
+    Max = 0.5,
+    Rounding = 1 
+}):OnChanged(function(v) 
+    SpeedStep = v 
+end)
+
+Tabs.Player:AddToggle("SpeedToggle", { 
+    Title = "Ativar Speed (Não exagerar)", 
+    Default = false 
+}):OnChanged(function(v) 
+    getgenv().SpeedEnabled = v
+end)
+
+RunService.RenderStepped:Connect(function()
+    if getgenv().SpeedEnabled then
+        local Char = LocalPlayer.Character
+        local HRP = Char and Char:FindFirstChild("HumanoidRootPart")
+        local Hum = Char and Char:FindFirstChild("Humanoid")
+        
+        if HRP and Hum and Hum.MoveDirection.Magnitude > 0 then
+            HRP.CFrame = HRP.CFrame + (Hum.MoveDirection * SpeedStep)
+        end
+    end
+end)
+
+Tabs.Player:AddSection("Plataforma invisível")
+
+local Platform = nil
+
+Tabs.Player:AddToggle("Bypass", { 
+    Title = "Ativar plataforma", 
+    Default = false 
+}):OnChanged(function(v) 
+    if v then
+        Platform = Instance.new("Part", workspace)
+        Platform.Name = "Bypass"
+        Platform.Size = Vector3.new(4, 0.5, 4)
+        Platform.Transparency = 1
+        Platform.CanCollide = true
+        Platform.Anchored = true
+    else
+        if Platform then Platform:Destroy() end
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if getgenv().FakeFloorToggle and Platform then
+        local HRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if HRP then
+            Platform.CFrame = HRP.CFrame * CFrame.new(0, -3.5, 0)
+        end
+    end
+end)
+
+Tabs.Player:AddSection("Pulo infinito")
+
+local InfJumpEnabled = false
+
+Tabs.Player:AddToggle("InfJumpToggle", { 
+    Title = "Ativar pulo infinito", 
+    Default = false 
+}):OnChanged(function(v) 
+    InfJumpEnabled = v
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if InfJumpEnabled then
+        local Hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+        if Hum then
+            Hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
+
+local Flying = false
+local FlySpeed = 0.3
+
+Tabs.Player:AddSlider("FlySpeedSlider", {
+    Title = "Velocidade do voo",
+    Default = 0.3,
+    Min = 0.1,
+    Max = 0.5,
+    Rounding = 1,
+    Callback = function(v)
+        FlySpeed = v
+    end
+})
+
+Tabs.Player:AddToggle("SwimToggle", { 
+    Title = "Ativar voo", 
+    Default = false 
+}):OnChanged(function(v)
+    Flying = v
+    local Hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+    if Hum then
+        Hum:ChangeState(v and Enum.HumanoidStateType.Swimming or Enum.HumanoidStateType.Running)
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if Flying then
+        local HRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if HRP then
+            local Cam = workspace.CurrentCamera
+            local Dir = Vector3.new(0, 0, 0)
+            
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then Dir = Dir + Cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then Dir = Dir - Cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then Dir = Dir - Cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then Dir = Dir + Cam.CFrame.RightVector end
+            
+            local horizontalLook = Vector3.new(Cam.CFrame.LookVector.X, 0, Cam.CFrame.LookVector.Z).Unit
+            HRP.CFrame = CFrame.lookAt(HRP.Position + (Dir * FlySpeed), HRP.Position + horizontalLook)
+            
+            HRP.Velocity = Vector3.new(0, 0, 0)
+        end
+    end
+end)
+
+Tabs.Player:AddSection("Anti-queda")
+
+local AntiRagdollEnabled = false
+
+Tabs.Player:AddToggle("AntiRagdollToggle", { 
+    Title = "Ativar anti-queda", 
+    Default = false 
+}):OnChanged(function(v) 
+    AntiRagdollEnabled = v
+end)
+
+RunService.RenderStepped:Connect(function()
+    if AntiRagdollEnabled then
+        local Char = LocalPlayer.Character
+        local Hum = Char and Char:FindFirstChild("Humanoid")
+        
+        if Hum then
+            if Hum:GetState() == Enum.HumanoidStateType.Physics or 
+               Hum:GetState() == Enum.HumanoidStateType.FallingDown or
+               Hum:GetState() == Enum.HumanoidStateType.Ragdoll then
+                
+                if getgenv().Flying then
+                    Hum:ChangeState(Enum.HumanoidStateType.Swimming)
+                else
+                    Hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                end
+            end
+        end
+    end
+end)
+
+Tabs.Player:AddSection("Atravessar objetos")
+
+local NoclipEnabled = false
+
+Tabs.Player:AddToggle("NoclipToggle", { 
+    Title = "Atravessar objetos", 
+    Default = false 
+}):OnChanged(function(v) 
+    NoclipEnabled = v
+end)
+
+RunService.Heartbeat:Connect(function()
+    if NoclipEnabled and LocalPlayer.Character then
+        local HRP = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if HRP then
+            local touching = workspace:GetPartBoundsInBox(HRP.CFrame, HRP.Size + Vector3.new(0.5, 0.5, 0.5))
+            
+            for _, part in pairs(touching) do
+                if part:IsA("BasePart") and part.CanCollide and not part:IsDescendantOf(LocalPlayer.Character) then
+                    part.CanCollide = false
+                    
+                    task.delay(0.5, function()
+                        if part then part.CanCollide = true end
+                    end)
+                end
+            end
+        end
+    end
+end)
+
+Tabs.Player:AddSection("Impulso no pulo")
+
+local DashEnabled = false
+local DashForce = 50
+
+Tabs.Player:AddToggle("DashToggle", { 
+    Title = "Ativar impulso no pulo", 
+    Default = false 
+}):OnChanged(function(v) 
+    DashEnabled = v
+end)
+
+Tabs.Player:AddSlider("DashForceSlider", {
+    Title = "Força do impulso",
+    Default = 50,
+    Min = 20,
+    Max = 200,
+    Rounding = 0,
+    Callback = function(v)
+        DashForce = v
+    end
+})
+
+UserInputService.JumpRequest:Connect(function()
+    if DashEnabled and LocalPlayer.Character then
+        local HRP = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local Hum = LocalPlayer.Character:FindFirstChild("Humanoid")
+        
+        if HRP and Hum then
+            local direction = HRP.CFrame.LookVector
+            HRP.AssemblyLinearVelocity = Vector3.new(direction.X * DashForce, HRP.AssemblyLinearVelocity.Y, direction.Z * DashForce)
+        end
+    end
+end)
+
+Tabs.Player:AddSection("Lag falso")
+
+local LagEnabled = false
+local LagValue = 0.1
+
+Tabs.Player:AddToggle("FakeLagToggle", { 
+    Title = "Ativar lag falso", 
+    Default = false 
+}):OnChanged(function(v) 
+    LagEnabled = v
+end)
+
+Tabs.Player:AddSlider("FakeLagSlider", {
+    Title = "Atraso",
+    Default = 0.1,
+    Min = 0.05,
+    Max = 0.3,
+    Rounding = 2,
+    Callback = function(v)
+        LagValue = v
+    end
+})
+
+RunService.Heartbeat:Connect(function()
+    if LagEnabled then
+        task.wait(LagValue)
+    end
+end)
+
+Tabs.World:AddSection("Ambiente")
+
+Tabs.World:AddSlider("TimeSlider", {
+    Title = "Horário do Jogo",
+    Default = 12,
+    Min = 0,
+    Max = 24,
+    Rounding = 1
+}):OnChanged(function(v)
+    game:GetService("Lighting").ClockTime = v
+end)
+
+Tabs.World:AddToggle("NoFog", {
+    Title = "Remover Névoa",
+    Default = false
+}):OnChanged(function(v)
+    if v then
+        game:GetService("Lighting").FogEnd = 999999
+    else
+        game:GetService("Lighting").FogEnd = 100
+    end
+end)
+
+Tabs.World:AddSlider("BrightnessSlider", {
+    Title = "Brilho",
+    Default = 2,
+    Min = 0,
+    Max = 10,
+    Rounding = 1
+}):OnChanged(function(v)
+    game:GetService("Lighting").Brightness = v
+end)
+
+Tabs.World:AddButton({
+    Title = "Resetar Iluminação",
+    Callback = function()
+        game:GetService("Lighting").ClockTime = 12
+        game:GetService("Lighting").Brightness = 2
+        game:GetService("Lighting").FogEnd = 100
+        Fluent:Notify({Title = "HIVE SERVICES V.2", Content = "Iluminação resetada!", Duration = 3})
+    end
+})
+
+Tabs.World:AddSection("Ambiente Limpo")
+
+Tabs.World:AddToggle("FullBright", {
+    Title = "Remover Névoa e Aumentar Brilho",
+    Default = false
+}):OnChanged(function(v)
+    local Lighting = game:GetService("Lighting")
+    
+    if v then
+        Lighting.FogEnd = 1000000
+        Lighting.FogStart = 0
+        
+        Lighting.Brightness = 3
+        Lighting.OutdoorAmbient = Color3.fromRGB(127, 127, 127)
+        
+        local CC = Instance.new("ColorCorrectionEffect", Lighting)
+        CC.Name = "HiveVivid"
+        CC.Saturation = 0.5
+        CC.Contrast = 0.1
+    else
+        Lighting.FogEnd = 10000
+        Lighting.FogStart = 0
+        Lighting.Brightness = 2
+        Lighting.OutdoorAmbient = Color3.fromRGB(70, 70, 70)
+        
+        if Lighting:FindFirstChild("HiveVivid") then
+            Lighting.HiveVivid:Destroy()
+        end
+    end
+end)
+
+Tabs.Vehicle:AddSection("Utilitários")
+
+Tabs.Vehicle:AddButton({
+    Title = "Puxar Todos os Veículos",
+    Description = "Teleporta todos os veículos para sua posição",
+    Callback = function()
+        local LocalPlayer = game:GetService("Players").LocalPlayer
+        local Character = LocalPlayer.Character
+        
+        if not Character or not Character:FindFirstChild("HumanoidRootPart") then 
+            return 
+        end
+
+        local TargetPos = Character.HumanoidRootPart.CFrame
+        local Count = 0
+
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("VehicleSeat") then
+                local VehicleModel = obj.Parent
+                
+                if VehicleModel:IsA("Model") and VehicleModel.PrimaryPart then
+                    VehicleModel:SetPrimaryPartCFrame(TargetPos + Vector3.new(0, 5, 0))
+                    Count = Count + 1
+                end
+            end
+        end
+
+        Fluent:Notify({
+            Title = "HIVE SERVICES V.2",
+            Content = "Sucesso! " .. Count .. " veículos puxados.",
+            Duration = 3
+        })
+    end
+})
+
+Tabs.Vehicle:AddButton({
+    Title = "Puxar Veículo Próximo",
+    Description = "Teleporta apenas o veículo mais perto de você",
+    Callback = function()
+        local LocalPlayer = game:GetService("Players").LocalPlayer
+        local Character = LocalPlayer.Character
+        
+        if not Character or not Character:FindFirstChild("HumanoidRootPart") then return end
+        
+        local MyPos = Character.HumanoidRootPart.Position
+        local ClosestVehicle = nil
+        local MinDistance = math.huge
+        
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("VehicleSeat") then
+                local Model = obj.Parent
+                if Model:IsA("Model") and Model.PrimaryPart then
+                    local Dist = (Model.PrimaryPart.Position - MyPos).Magnitude
+                    
+                    if Dist < MinDistance then
+                        MinDistance = Dist
+                        ClosestVehicle = Model
+                    end
+                end
+            end
+        end
+        
+        if ClosestVehicle then
+            ClosestVehicle:SetPrimaryPartCFrame(Character.HumanoidRootPart.CFrame + Vector3.new(0, 5, 0))
+            Fluent:Notify({
+                Title = "HIVE SERVICES V.2",
+                Content = "Veículo mais próximo puxado!",
+                Duration = 3
+            })
+        else
+            Fluent:Notify({
+                Title = "HIVE SERVICES V.2",
+                Content = "Nenhum veículo encontrado por perto.",
+                Duration = 2
+            })
+        end
+    end
+})
+
+Tabs.Vehicle:AddSection("Desempenho")
+
+local TurboEnabled = false
+
+Tabs.Vehicle:AddToggle("TurboToggle", {
+    Title = "Turbo (Aumentar Velocidade)",
+    Default = false
+}):OnChanged(function(v)
+    TurboEnabled = v
+end)
+
+RunService.Heartbeat:Connect(function()
+    if TurboEnabled then
+        local Char = LocalPlayer.Character
+        local Humanoid = Char and Char:FindFirstChildOfClass("Humanoid")
+        local Seat = Humanoid and Humanoid.SeatPart
+        
+        if Seat and Seat:IsA("VehicleSeat") then
+            local Vehicle = Seat.Parent
+            local DriveSeat = Vehicle:FindFirstChildOfClass("VehicleSeat") or Seat
+            
+            if DriveSeat:FindFirstChild("MaxSpeed") then
+                DriveSeat.MaxSpeed.Value = 500
+            end
+            
+            local BodyVelocity = Vehicle:FindFirstChild("HiveTurbo")
+            if not BodyVelocity then
+                BodyVelocity = Instance.new("LinearVelocity")
+                BodyVelocity.Name = "HiveTurbo"
+                BodyVelocity.MaxForce = Vector3.new(math.huge, 0, math.huge)
+                BodyVelocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+                BodyVelocity.Parent = Vehicle.PrimaryPart
+            end
+            
+            BodyVelocity.VectorVelocity = Seat.CFrame.LookVector * 150
+        else
+            local Vehicle = Seat and Seat.Parent
+            if Vehicle and Vehicle:FindFirstChild("HiveTurbo") then
+                Vehicle.HiveTurbo:Destroy()
+            end
+        end
+    else
+        local Char = LocalPlayer.Character
+        local Seat = Char and Char:FindFirstChildOfClass("Humanoid") and Char.Humanoid.SeatPart
+        if Seat and Seat:IsA("VehicleSeat") and Seat.Parent:FindFirstChild("HiveTurbo") then
+            Seat.Parent.HiveTurbo:Destroy()
+        end
+    end
+end)
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+RunService.Heartbeat:Connect(function()
+    task.wait(0.1)
+
+    if VehicleESPEnabled then
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("VehicleSeat") and obj.Parent:IsA("Model") then
+                local Model = obj.Parent
+                if not Model:FindFirstChild("VehicleESP_Highlight") then
+                    local Highlight = Instance.new("Highlight", Model)
+                    Highlight.Name = "VehicleESP_Highlight"
+                    Highlight.FillColor = Color3.fromRGB(0, 255, 255)
+                    Highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                else
+                    Model.VehicleESP_Highlight.Enabled = true
+                end
+            end
+        end
+    end
+
+    if TurboEnabled then
+        local Char = LocalPlayer.Character
+        local Hum = Char and Char:FindFirstChildOfClass("Humanoid")
+        local Seat = Hum and Hum.SeatPart
+        
+        if Seat and Seat:IsA("VehicleSeat") then
+            local Vehicle = Seat.Parent
+            Seat.AssemblyLinearVelocity = Seat.CFrame.LookVector * 150 
+        end
+    end
+end)
+
+local ESP_Enabled = false
+
+Tabs.Vehicle:AddToggle("VehicleESP", {
+    Title = "ESP de Veículos",
+    Description = "Marca veículos",
+    Default = false
+}):OnChanged(function(v)
+    ESP_Enabled = v
+    if not v then
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("Highlight") and obj.Name == "VehicleHighlight" then
+                obj:Destroy()
+            end
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(1) do
+        if ESP_Enabled then
+            for _, obj in pairs(workspace:GetDescendants()) do
+                if obj:IsA("Model") and obj:FindFirstChildOfClass("VehicleSeat") then
+                    if not obj:FindFirstChild("VehicleHighlight") then
+                        local highlight = Instance.new("Highlight")
+                        highlight.Name = "VehicleHighlight"
+                        highlight.Parent = obj
+                        highlight.FillColor = Color3.fromRGB(0, 255, 255)
+                        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                        highlight.FillTransparency = 0.5
+                    end
+                end
+            end
+        end
+    end
+end)
+
+Tabs.Vehicle:AddSection("Autoseat")
+
+Tabs.Vehicle:AddButton({
+    Title = "Entra no carro",
+    Description = "Teleporta você para o assento do veículo mais próximo (Carro tem que estar destrancado)",
+    Callback = function()
+        local LocalPlayer = game:GetService("Players").LocalPlayer
+        local Character = LocalPlayer.Character
+        if not Character or not Character:FindFirstChild("HumanoidRootPart") then return end
+        
+        local MyPos = Character.HumanoidRootPart.Position
+        local ClosestSeat = nil
+        local MinDist = 100
+
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:IsA("VehicleSeat") then
+                local dist = (obj.Position - MyPos).Magnitude
+                if dist < MinDist then
+                    MinDist = dist
+                    ClosestSeat = obj
+                end
+            end
+        end
+
+        if ClosestSeat then
+            Character.HumanoidRootPart.CFrame = ClosestSeat.CFrame
+            task.wait(0.1)
+            ClosestSeat:Sit(Character.Humanoid)
+            Fluent:Notify({ Title = "Sucesso", Content = "Você foi movido para o assento!", Duration = 3 })
+        else
+            Fluent:Notify({ Title = "Erro", Content = "Nenhum assento próximo encontrado", Duration = 3 })
+        end
+    end
+})
+
+local A = Tabs.AutoFarm
+
+A:AddSection("Interação Automática")
+
+local AutoE = A:AddToggle("AutoE", {
+    Title = "Interação automática (tecla E)",
+    Description = "Interage com objetos automaticamente",
+    Default = false
+})
+
+local autoEToggle = false
+
+AutoE:OnChanged(function(Value)
+    autoEToggle = Value
+    
+    if autoEToggle then
+        Fluent:Notify({ Title = "Interação automática", Content = "Ativada!", Duration = 2 })
+        
+        task.spawn(function()
+            while autoEToggle do
+                local player = game.Players.LocalPlayer
+                local character = player.Character
+                
+                if character and character:FindFirstChild("HumanoidRootPart") then
+                    for _, obj in pairs(workspace:GetDescendants()) do
+                        if obj:IsA("ProximityPrompt") then
+                            local dist = (obj.Parent.Position - character.HumanoidRootPart.Position).Magnitude
+                            
+                            if dist <= obj.MaxActivationDistance then
+                                fireproximityprompt(obj)
+                            end
+                        end
+                    end
+                end
+                task.wait(0.1)
+            end
+        end)
+    else
+        Fluent:Notify({ Title = "Interação automática", Content = "Desativada!", Duration = 2 })
+    end
+end)
+
+local A = Tabs.AutoFarm
+local TweenService = game:GetService("TweenService")
+
+A:AddSection("Auto farm")
+
+local ToggleVelocidade = A:AddToggle("ToggleVelocidade", {
+    Title = " AutoFarm Lixeiro",
+    Description = "Ative no local de trabalho referente",
+    Default = false
+})
+
+local farmAtivo = false
+
+local pontos = {
+    Vector3.new(-1213, 129, -5143),
+    Vector3.new(-1257, 129, -5165),
+    Vector3.new(-1257, 129, -5193),
+    Vector3.new(-1260, 129, -5222),
+    Vector3.new(-1253, 129, -5222),
+    Vector3.new(-1239, 129, -5219),
+    Vector3.new(-1219, 129, -5222),
+    Vector3.new(-1244, 129, -5216)
+}
+
+ToggleVelocidade:OnChanged(function(Value)
+    farmAtivo = Value
+    
+    if farmAtivo then
+        Fluent:Notify({ Title = "AutoFarm", Content = "Iniciando movimento suave...", Duration = 2 })
+        
+        task.spawn(function()
+            while farmAtivo do
+                local char = game.Players.LocalPlayer.Character
+                if char and char:FindFirstChild("HumanoidRootPart") then
+                    for _, ponto in pairs(pontos) do
+                        if not farmAtivo then break end
+                        
+                        local tempoViagem = 1.5
+                        local tweenInfo = TweenInfo.new(tempoViagem, Enum.EasingStyle.Linear)
+                        local tween = TweenService:Create(char.HumanoidRootPart, tweenInfo, {CFrame = CFrame.new(ponto)})
+                        
+                        tween:Play()
+                        tween.Completed:Wait() 
+                    end
+                end
+            end
+        end)
+    else
+        Fluent:Notify({ Title = "AutoFarm", Content = "Movimentação parada!", Duration = 2 })
+    end
+end)
+
+local S = Tabs.Shop 
+
+S:AddSection("Loja - Itens Básicos")
+
+local itensBasicos = {"Lanche", "Plastico", "Gasolina", "Roupas", "Tesoura", "MiliTec", "Vara", "MichaEletrica", "Água"}
+
+for _, nome in pairs(itensBasicos) do
+    S:AddButton({
+        Title = "Comprar " .. nome,
+        Callback = function()
+            game:GetService("ReplicatedStorage").Mercadinho.GlobalComprarItem:FireServer(nome)
+            Fluent:Notify({ Title = "Loja", Content = "Compra de " .. nome .. " efetuada!", Duration = 2 })
+        end
+    })
+end
+
+S:AddSection("Loja - Mercado Negro")
+
+local itensNegros = {"Glock", "Balaclava", "Micha", "Essência", "Dinamite", "MichaElétrica"}
+
+for _, nome in pairs(itensNegros) do
+    S:AddButton({
+        Title = "Comprar " .. nome,
+        Callback = function()
+            game:GetService("ReplicatedStorage").Mercadinho.GlobalComprarItem:FireServer(nome)
+            Fluent:Notify({ Title = "Loja", Content = "Compra de " .. nome .. " efetuada!", Duration = 2 })
+        end
+    })
+end
+
+local A = Tabs.AutoFarm
+local TweenService = game:GetService("TweenService")
+
+local TogglePonto = A:AddToggle("TogglePonto", {
+    Title = "AutoFarm Pesca",
+    Description = "Ative perto do local de pesca",
+    Default = false
+})
+
+local farmPontoAtivo = false
+local destino = Vector3.new(-2590, 122, -3038)
+
+TogglePonto:OnChanged(function(Value)
+    farmPontoAtivo = Value
+    
+    if farmPontoAtivo then
+        Fluent:Notify({ Title = "AutoFarm", Content = "Indo para a pesca", Duration = 2 })
+        
+        task.spawn(function()
+            local char = game.Players.LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+                local tempoViagem = 2.0 
+                local tweenInfo = TweenInfo.new(tempoViagem, Enum.EasingStyle.Linear)
+                
+                local tween = TweenService:Create(char.HumanoidRootPart, tweenInfo, {CFrame = CFrame.new(destino)})
+                tween:Play()
+                
+                tween.Completed:Connect(function()
+                    if farmPontoAtivo then
+                        Fluent:Notify({ Title = "AutoFarm", Content = "Cheguei no local!", Duration = 2 })
+                    end
+                end)
+            end
+        end)
+    else
+        Fluent:Notify({ Title = "AutoFarm", Content = "Auto farm parou", Duration = 2 })
+    end
+end)
+
+local destinoPlantas = Vector3.new(-3674, 122, -2497)
+
+local TogglePlantas = Tabs.AutoFarm:AddToggle("TogglePlantas", {
+    Title = "AutoFarm Plantas",
+    Description = "Deslocamento para a área de coleta",
+    Default = false
+})
+
+TogglePlantas:OnChanged(function(Value)
+    if Value then
+        Fluent:Notify({ Title = "AutoFarm", Content = "Ative perto do local de planta", Duration = 2 })
+        
+        local char = game.Players.LocalPlayer.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            local tween = TweenService:Create(char.HumanoidRootPart, TweenInfo.new(3, Enum.EasingStyle.Linear), {CFrame = CFrame.new(destinoPlantas)})
+            tween:Play()
+            
+            tween.Completed:Connect(function()
+                Fluent:Notify({ Title = "AutoFarm", Content = "Posicionado na área de Plantas!", Duration = 2 })
+            end)
+        end
+    else
+        Fluent:Notify({ Title = "AutoFarm", Content = "Farm de Plantas desativado.", Duration = 2 })
+    end
+end)
+
+Tabs.Player:AddButton({
+    Title = "Reentrar no servidor",
+    Description = "Entra novamente no mesmo servidor",
+    Callback = function()
+        local ts = game:GetService("TeleportService")
+        local p = game:GetService("Players").LocalPlayer
+        ts:Teleport(game.PlaceId, p)
+    end
+})
+
+local P = Tabs.Player 
+
+local AutoLeaveToggle = P:AddToggle("AutoCL", {
+    Title = "Sair ao morrer (Auto CL)",
+    Description = "Sai do jogo Automaticamente ao morrer",
+    Default = false
+})
+
+local function monitorarMorte()
+    local player = game:GetService("Players").LocalPlayer
+    local character = player.Character
+    if not character then return end
+    
+    local humanoid = character:FindFirstChild("Humanoid")
+    if humanoid then
+        humanoid.Died:Connect(function()
+            if AutoLeaveToggle.Value then
+                player:Kick("AutoCL ON")
+            end
+        end)
+    end
+end
+
+game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    monitorarMorte()
+end)
+
+monitorarMorte()
